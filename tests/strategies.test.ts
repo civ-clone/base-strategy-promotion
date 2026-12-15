@@ -33,6 +33,8 @@ import Unit from '@civ-clone/core-unit/Unit';
 import World from '@civ-clone/core-world/World';
 import { Yield as YieldRule } from '@civ-clone/core-unit/Rules/Yield';
 import YieldValue from '@civ-clone/core-yield/Yield';
+import { ITransport } from '@civ-clone/core-unit-transport/Transport';
+import TransportManifest from '@civ-clone/core-unit-transport/TransportManifest';
 import { defaultGame } from '@civ-clone/core-game/defaultGame';
 import { expect } from 'chai';
 import { instance as randomInstance } from '@civ-clone/core-random';
@@ -43,6 +45,7 @@ import { registerPromotionStrategies } from '../register';
 import { squaredLevelThresholdRules } from '@civ-clone/base-unit-experience/numbers';
 
 class Swordsman extends Unit {}
+class Settlers extends Unit {}
 class CombatI extends Promotion {}
 class CombatII extends Promotion {}
 class Garrison extends Promotion {}
@@ -94,7 +97,10 @@ const setUp = () => {
     ),
     new CombatResolver(new Effect(() => undefined)),
     ...squaredLevelThresholdRules(),
-    new PromotionClass(new Effect((): string => 'melee')),
+    new PromotionClass(
+      new Criterion((UnitType: typeof Unit) => UnitType === Swordsman),
+      new Effect((): string => 'melee')
+    ),
     allows(CombatI),
     allows(CombatII, [CombatI]),
     allows(Garrison),
@@ -121,7 +127,9 @@ describe('choosePromotion', (): void => {
       swordsman = unit(at(1));
 
     expect(
-      choosePromotion(swordsman, [CombatI, Garrison], game.rules)
+      choosePromotion(swordsman, [CombatI, Garrison], {
+        ruleRegistry: game.rules,
+      })
     ).to.equal(CombatI);
 
     game.rules.register(
@@ -140,15 +148,34 @@ describe('choosePromotion', (): void => {
       new PromotionValue(new Effect(() => NaN))
     );
 
-    expect(promotionValue(swordsman, Shock, game.rules)).to.equal(3);
-    expect(promotionValue(swordsman, CombatI, game.rules)).to.equal(0);
     expect(
-      choosePromotion(swordsman, [CombatI, Garrison, Shock], game.rules)
+      promotionValue(swordsman, Shock, { ruleRegistry: game.rules })
+    ).to.equal(3);
+    expect(
+      promotionValue(swordsman, CombatI, { ruleRegistry: game.rules })
+    ).to.equal(0);
+    expect(
+      choosePromotion(swordsman, [CombatI, Garrison, Shock], {
+        ruleRegistry: game.rules,
+      })
     ).to.equal(Garrison);
     expect(
-      choosePromotion(swordsman, [CombatI, Shock, Garrison], game.rules)
+      choosePromotion(swordsman, [CombatI, Shock, Garrison], {
+        ruleRegistry: game.rules,
+      })
     ).to.equal(Shock);
-    expect(choosePromotion(swordsman, [], game.rules)).to.null;
+    expect(choosePromotion(swordsman, [], { ruleRegistry: game.rules })).to
+      .null;
+
+    game.rules.register(
+      new PromotionValue(
+        new Criterion((unit: Unit, P: typeof Promotion) => P === CombatI),
+        new Effect(() => -Infinity)
+      )
+    );
+
+    expect(choosePromotion(swordsman, [CombatI], { ruleRegistry: game.rules }))
+      .to.null;
   });
 });
 
@@ -191,6 +218,50 @@ describe('PromoteUnits', (): void => {
     expect(strategy.attempt(new AfterTurn(player, player))).to.false;
   });
 
+  it('should take a promotion that its prerequisite has just made available', (): void => {
+    const { at, game, player, unit } = setUp(),
+      swordsman = unit(at(1)),
+      dependencies = experienceDependencies(game);
+
+    game.rules.register(
+      new PromotionValue(
+        new Criterion((unit: Unit, P: typeof Promotion) => P === CombatII),
+        new Effect(() => 5)
+      ),
+      new PromotionValue(
+        new Criterion((unit: Unit, P: typeof Promotion) => P === CombatI),
+        new Effect(() => 1)
+      )
+    );
+    gainExperience(swordsman, 5, 'battle', dependencies);
+
+    new PromoteUnits(game).attempt(new BeforeTurn(player, player));
+
+    expect(promotionsOf(game, swordsman)).to.eql([CombatI, CombatII]);
+  });
+
+  it('should take the next best when a rule refuses the best', (): void => {
+    const { at, game, player, unit } = setUp(),
+      swordsman = unit(at(1)),
+      dependencies = experienceDependencies(game);
+
+    game.rules.register(
+      new PromotionValue(
+        new Criterion((unit: Unit, P: typeof Promotion) => P === Garrison),
+        new Effect(() => 5)
+      ),
+      new GrantPromotion(
+        new Criterion((unit: Unit, P: typeof Promotion) => P === Garrison),
+        new Effect(() => null)
+      )
+    );
+    gainExperience(swordsman, 2, 'battle', dependencies);
+
+    expect(new PromoteUnits(game).attempt(new BeforeTurn(player, player))).to
+      .true;
+    expect(promotionsOf(game, swordsman)).to.eql([CombatI]);
+  });
+
   it('should stop at a choice that takes no level, and draw no number', (): void => {
     const { at, game, player, unit } = setUp(),
       swordsman = unit(at(1)),
@@ -210,17 +281,26 @@ describe('PromoteUnits', (): void => {
 });
 
 describe('HealUnits', (): void => {
-  it('should order damaged units resting in their city or on a Fortress to heal, after the turn only', (): void => {
-    const { at, game, player, unit } = setUp(),
-      inCity = unit(at(1), player, 4),
-      onFortress = unit(at(5), player, 4),
-      outside = unit(at(10), player, 4),
+  it('should order the player`s badly damaged fighting units in its city or on a Fortress to heal, after the turn only', (): void => {
+    const { at, enemy, game, player, unit } = setUp(),
+      inCity = unit(at(1), player, 6),
+      onFortress = unit(at(5), player, 6),
+      outside = unit(at(10), player, 6),
+      lightly = unit(at(1), player, 4),
       whole = unit(at(1)),
-      busy = unit(at(1), player, 4),
+      busy = unit(at(1), player, 6),
+      settlers = new Settlers(null, player, at(1), game.rules),
+      inTheirCity = unit(at(15), player, 6),
       strategy = new HealUnits(game);
 
-    game.cities.register(new City(player, at(1), 'City', game.rules));
+    game.units.register(settlers);
+    settlers.setDamage(6);
+    game.cities.register(
+      new City(player, at(1), 'City', game.rules),
+      new City(enemy, at(15), 'Theirs', game.rules)
+    );
     game.tileImprovements.register(new Fortress(at(5)));
+
     const sleeping = new Healing(new Criterion(() => false));
 
     busy.setBusy(sleeping);
@@ -231,19 +311,47 @@ describe('HealUnits', (): void => {
 
     expect(inCity.busy()).to.be.instanceOf(Healing);
     expect(onFortress.busy()).to.be.instanceOf(Healing);
-    expect(outside.busy()).to.null;
-    expect(whole.busy()).to.null;
+    [outside, lightly, whole, settlers, inTheirCity].forEach(
+      (unit: Unit) => expect(unit.busy()).to.null
+    );
     expect(busy.busy()).to.equal(sleeping);
-    expect(restsInCityOrFortress(game)(outside)).to.false;
+    expect(restsInCityOrFortress(game, outside)).to.false;
 
     expect(strategy.attempt(new AfterTurn(player, player))).to.false;
   });
 
-  it('should take where a unit rests as an option', (): void => {
+  it('should not hold a transport with passengers, nor order one the game doesn`t offer Heal', (): void => {
+    const { at, game, player, unit } = setUp(),
+      ship = unit(at(1), player, 6),
+      passenger = unit(at(1), player, 6);
+
+    game.cities.register(new City(player, at(1), 'City', game.rules));
+    game.transports.register(
+      new TransportManifest(ship as unknown as ITransport, passenger, at(1))
+    );
+
+    expect(new HealUnits(game).attempt(new AfterTurn(player, player))).to.false;
+    expect(ship.busy()).to.null;
+    // Aboard, the passenger isn't offered Heal.
+    expect(passenger.busy()).to.null;
+  });
+
+  it('should take whether a unit rests to heal as an option', (): void => {
     const { at, game, player, unit } = setUp(),
       outside = unit(at(10), player, 4);
 
-    new HealUnits(game, () => true).attempt(new AfterTurn(player, player));
+    registerPromotionStrategies(game, {
+      promote: false,
+      restsToHeal: () => true,
+    });
+
+    expect(
+      game.strategies.entries().map((strategy) => strategy.constructor)
+    ).to.eql([HealUnits]);
+
+    game.strategies
+      .entries()
+      .forEach((strategy) => strategy.attempt(new AfterTurn(player, player)));
 
     expect(outside.busy()).to.be.instanceOf(Healing);
   });

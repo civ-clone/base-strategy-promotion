@@ -8,8 +8,8 @@ export interface PromotionStrategyOptions {
   promote?: boolean;
   /** Whether they order damaged units to heal (`HealUnits`): yes by default. */
   heal?: boolean;
-  /** Where a damaged unit rests to heal: `restsInCityOrFortress` by default. */
-  restsHere?: (unit: Unit) => boolean;
+  /** Whether the computer player rests a damaged unit to heal this turn: `restsToHealByDefault` unless given. */
+  restsToHeal?: (unit: Unit) => boolean;
 }
 /**
  * Registers the computer players' strategies in `game`: choosing promotions, and ordering damaged units to heal.
@@ -20,5 +20,5 @@ export declare const registerPromotionStrategies: (
     HealUnitsGame & {
       strategies: StrategyRegistry;
     },
-  { promote, heal, restsHere }?: PromotionStrategyOptions
+  { promote, heal, restsToHeal }?: PromotionStrategyOptions
 ) => void;

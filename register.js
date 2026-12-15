@@ -7,12 +7,12 @@ const PromoteUnits_1 = require("./Strategies/PromoteUnits");
  * Registers the computer players' strategies in `game`: choosing promotions, and ordering damaged units to heal.
  *  Importing this package registers nothing.
  */
-const registerPromotionStrategies = (game, { promote = true, heal = true, restsHere } = {}) => {
+const registerPromotionStrategies = (game, { promote = true, heal = true, restsToHeal } = {}) => {
     if (promote) {
         game.strategies.register(new PromoteUnits_1.default(game));
     }
     if (heal) {
-        game.strategies.register(new HealUnits_1.default(game, restsHere));
+        game.strategies.register(new HealUnits_1.default(game, restsToHeal));
     }
 };
 exports.registerPromotionStrategies = registerPromotionStrategies;

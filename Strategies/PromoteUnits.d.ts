@@ -13,7 +13,8 @@ export declare const promoteActionFor: (unit: Unit) => PromoteUnit | null;
 /**
  * Before and after each of its turns, a computer player takes every level its units owe: for each unit, through the
  *  `PromoteUnit` action it is offered, the promotion `choosePromotion` picks, until it owes none. The units are taken in
- *  the order the game lists them, and no number is drawn.
+ *  the order the game lists them, and no number is drawn. A choice that takes no level (a rule refuses it) gives way
+ *  to the next best.
  */
 export declare class PromoteUnits extends Strategy {
   private _game;

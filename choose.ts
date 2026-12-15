@@ -1,19 +1,30 @@
+import {
+  RuleRegistry,
+  instance as ruleRegistryInstance,
+} from '@civ-clone/core-rule/RuleRegistry';
 import Promotion from '@civ-clone/core-unit-promotion/Promotion';
 import PromotionValue from './Rules/PromotionValue';
-import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
 import Unit from '@civ-clone/core-unit/Unit';
 
-/** How much a computer player wants `PromotionType` for `unit`: the `PromotionValue` answers added up, 0 with none. */
+/** What choosing a promotion reads. */
+export interface ChoiceDependencies {
+  ruleRegistry?: RuleRegistry;
+}
+
+/**
+ * How much a computer player wants `PromotionType` for `unit`: the `PromotionValue` answers added up, 0 with none. An
+ *  answer that isn't a number (or is `NaN`) is ignored; `-Infinity` rules the promotion out.
+ */
 export const promotionValue = (
   unit: Unit,
   PromotionType: typeof Promotion,
-  ruleRegistry: RuleRegistry
+  { ruleRegistry = ruleRegistryInstance }: ChoiceDependencies = {}
 ): number =>
   ruleRegistry
     .process(PromotionValue, unit, PromotionType)
     .reduce(
       (total: number, value: number): number =>
-        typeof value === 'number' && Number.isFinite(value)
+        typeof value === 'number' && !Number.isNaN(value)
           ? total + value
           : total,
       0
@@ -22,20 +33,21 @@ export const promotionValue = (
 /**
  * The promotion a computer player chooses for `unit` from `choices` (in the `PromotionOrder` rules' order, as
  *  base-unit-action-promote's `offeredPromotions` gives them): the one it values most (`promotionValue`), and of those
- *  valued the same, the first. `null` with no choice. No number is drawn.
+ *  valued the same, the first. `null` with no choice, or when every choice is ruled out (`-Infinity`). No number is
+ *  drawn.
  */
 export const choosePromotion = (
   unit: Unit,
   choices: readonly (typeof Promotion)[],
-  ruleRegistry: RuleRegistry
+  dependencies: ChoiceDependencies = {}
 ): typeof Promotion | null => {
   let best: typeof Promotion | null = null,
     bestValue = -Infinity;
 
   choices.forEach((PromotionType: typeof Promotion): void => {
-    const value = promotionValue(unit, PromotionType, ruleRegistry);
+    const value = promotionValue(unit, PromotionType, dependencies);
 
-    if (best === null || value > bestValue) {
+    if (value > bestValue) {
       best = PromotionType;
       bestValue = value;
     }
