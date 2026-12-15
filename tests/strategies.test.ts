@@ -46,6 +46,28 @@ import { squaredLevelThresholdRules } from '@civ-clone/base-unit-experience/numb
 
 class Swordsman extends Unit {}
 class Settlers extends Unit {}
+class Ferry extends Swordsman {
+  canStow(): boolean {
+    return true;
+  }
+  capacity(): number {
+    return 2;
+  }
+  hasCapacity(): boolean {
+    return true;
+  }
+  stow(): void {}
+  unload(): void {}
+  cargo(): Unit[] {
+    return [];
+  }
+  cargoWeight(): number {
+    return 0;
+  }
+  hasCargo(): boolean {
+    return false;
+  }
+}
 class CombatI extends Promotion {}
 class CombatII extends Promotion {}
 class Garrison extends Promotion {}
@@ -320,10 +342,14 @@ describe('HealUnits', (): void => {
     expect(strategy.attempt(new AfterTurn(player, player))).to.false;
   });
 
-  it('should not hold a transport with passengers, nor order one the game doesn`t offer Heal', (): void => {
+  it('should not hold a transport, empty or not, nor order one the game doesn`t offer Heal', (): void => {
     const { at, game, player, unit } = setUp(),
       ship = unit(at(1), player, 6),
-      passenger = unit(at(1), player, 6);
+      passenger = unit(at(1), player, 6),
+      ferry = new Ferry(null, player, at(1), game.rules);
+
+    game.units.register(ferry);
+    ferry.setDamage(6);
 
     game.cities.register(new City(player, at(1), 'City', game.rules));
     game.transports.register(
@@ -332,6 +358,7 @@ describe('HealUnits', (): void => {
 
     expect(new HealUnits(game).attempt(new AfterTurn(player, player))).to.false;
     expect(ship.busy()).to.null;
+    expect(ferry.busy()).to.null;
     // Aboard, the passenger isn't offered Heal.
     expect(passenger.busy()).to.null;
   });

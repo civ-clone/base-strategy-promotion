@@ -8,7 +8,10 @@ import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
 import Strategy from '@civ-clone/core-strategy/Strategy';
 import TileImprovement from '@civ-clone/core-tile-improvement/TileImprovement';
 import { TileImprovementRegistry } from '@civ-clone/core-tile-improvement/TileImprovementRegistry';
-import { ITransport } from '@civ-clone/core-unit-transport/Transport';
+import {
+  ITransport,
+  isTransport,
+} from '@civ-clone/core-unit-transport/Transport';
 import { TransportRegistry } from '@civ-clone/core-unit-transport/TransportRegistry';
 import Unit from '@civ-clone/core-unit/Unit';
 import { UnitRegistry } from '@civ-clone/core-unit/UnitRegistry';
@@ -23,7 +26,11 @@ export interface HealUnitsGame {
   units: UnitRegistry;
 }
 
-/** A unit with less than this share of its hit points left rests to heal, as in simple-ai-client (`RETREAT_BELOW`). */
+/**
+ * A unit with less than this share of its hit points left rests to heal. simple-ai-client rests any damaged unit
+ *  already in its city or on a Fortress, and only uses this share (`RETREAT_BELOW`) to send one there; holding only
+ *  the badly damaged is deliberately cautious, as a unit kept by another strategy is never held by mistake.
+ */
 export const RESTS_BELOW = 1 / 2;
 
 /**
@@ -43,10 +50,10 @@ export const restsInCityOrFortress = (
     );
 
 /**
- * Whether a computer player rests `unit` to heal this turn, by default as simple-ai-client's `RetreatToHeal` does: a
- *  fighting unit (one with a promotion class), with less than half its hit points left, carrying nothing, in its
- *  player's city or on a Fortress. A unit with an errand of its own (Settlers, a Caravan, a Diplomat, a transport with
- *  passengers) isn't held there.
+ * Whether a computer player rests `unit` to heal this turn, by default a cautious reading of simple-ai-client's
+ *  `RetreatToHeal`: a fighting unit (one with a promotion class) that isn't a transport, with less than half its hit
+ *  points left, in its player's city or on a Fortress. A unit with an errand of its own (Settlers, a Caravan, a
+ *  Diplomat, a ferry) isn't held there.
  */
 export const restsToHealByDefault =
   (game: HealUnitsGame) =>

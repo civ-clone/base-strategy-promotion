@@ -82,16 +82,19 @@ export class PromoteUnits extends Strategy {
 
         unit.action(promote, choice);
 
-        const now = levelsOwed(unit, dependencies);
+        // Taken when the unit now has it: a rule that refused it granted something else, or nothing.
+        const taken = this._game.unitImprovements
+          .getByUnit(unit)
+          .some((improvement): boolean => improvement.constructor === choice);
 
-        if (now >= owed) {
+        if (!taken) {
           refused.push(choice);
 
           continue;
         }
 
         promoted++;
-        owed = now;
+        owed = levelsOwed(unit, dependencies);
       }
     });
 

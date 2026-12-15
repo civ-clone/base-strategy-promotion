@@ -6,7 +6,11 @@ const Fortress_1 = require("@civ-clone/base-tile-improvement-fortress/Fortress")
 const HealUnit_1 = require("@civ-clone/base-unit-action-heal/HealUnit");
 const Strategy_1 = require("@civ-clone/core-strategy/Strategy");
 const allowed_1 = require("@civ-clone/core-unit-promotion/allowed");
-/** A unit with less than this share of its hit points left rests to heal, as in simple-ai-client (`RETREAT_BELOW`). */
+/**
+ * A unit with less than this share of its hit points left rests to heal. simple-ai-client rests any damaged unit
+ *  already in its city or on a Fortress, and only uses this share (`RETREAT_BELOW`) to send one there; holding only
+ *  the badly damaged is deliberately cautious, as a unit kept by another strategy is never held by mistake.
+ */
 exports.RESTS_BELOW = 1 / 2;
 /**
  * Whether `unit` is where simple-ai-client's `restsHere` rests a unit to heal: in one of its player's cities, or on a
@@ -22,10 +26,10 @@ const restsInCityOrFortress = (game, unit) => {
 };
 exports.restsInCityOrFortress = restsInCityOrFortress;
 /**
- * Whether a computer player rests `unit` to heal this turn, by default as simple-ai-client's `RetreatToHeal` does: a
- *  fighting unit (one with a promotion class), with less than half its hit points left, carrying nothing, in its
- *  player's city or on a Fortress. A unit with an errand of its own (Settlers, a Caravan, a Diplomat, a transport with
- *  passengers) isn't held there.
+ * Whether a computer player rests `unit` to heal this turn, by default a cautious reading of simple-ai-client's
+ *  `RetreatToHeal`: a fighting unit (one with a promotion class) that isn't a transport, with less than half its hit
+ *  points left, in its player's city or on a Fortress. A unit with an errand of its own (Settlers, a Caravan, a
+ *  Diplomat, a ferry) isn't held there.
  */
 const restsToHealByDefault = (game) => (unit) => {
     if ((0, allowed_1.promotionClassOf)(unit.constructor, {

@@ -49,13 +49,16 @@ class PromoteUnits extends Strategy_1.default {
                     return;
                 }
                 unit.action(promote, choice);
-                const now = (0, experience_1.levelsOwed)(unit, dependencies);
-                if (now >= owed) {
+                // Taken when the unit now has it: a rule that refused it granted something else, or nothing.
+                const taken = this._game.unitImprovements
+                    .getByUnit(unit)
+                    .some((improvement) => improvement.constructor === choice);
+                if (!taken) {
                     refused.push(choice);
                     continue;
                 }
                 promoted++;
-                owed = now;
+                owed = (0, experience_1.levelsOwed)(unit, dependencies);
             }
         });
         return promoted > 0;
